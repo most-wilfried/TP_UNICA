@@ -26,6 +26,7 @@
     @if (visualizerError()) { <p class="error" role="alert">{{ visualizerError() }}</p> }
     @if (engine.dspError()) { <p class="error" role="alert">{{ engine.dspError() }}</p> }
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (remixSource(); as source) { <p class="remix-banner" role="status">Mode remix · « {{ source.title }} » {{ remixSourceLoaded() ? 'est chargée sur une platine : elle sera créditée si elle est présente pendant l’enregistrement.' : 'n’est plus sur les platines : rechargez-la pour que son créateur soit crédité.' }}</p> }
     <div class="console">
       <app-dj-deck id="A" />
       <section class="mixer" aria-label="Table de mixage"><p class="eyebrow">MIXER</p><h2>A + B</h2><div class="light">● MASTER</div><label>Sortie générale<input type="range" min="0" max="1" step="0.01" [value]="engine.master()" (input)="engine.setMaster(+value($event))" /></label><div class="crossfade"><label>Crossfader<input type="range" min="-1" max="1" step="0.01" [value]="engine.crossfade()" (input)="engine.mix(+value($event))" /></label><div class="ends"><span>A</span><span>B</span></div><button type="button" (click)="engine.mix(0)">Centrer</button></div><p class="note">À gauche : A<br />Au centre : A + B<br />À droite : B</p><p class="note">SYNC ajuste le tempo selon le BPM renseigné. La tonalité reste indépendante.</p><app-mix-capture [sources]="selectedTracks()" /></section>

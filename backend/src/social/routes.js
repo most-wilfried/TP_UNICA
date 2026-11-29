@@ -77,7 +77,7 @@ export function socialRoutes({auth,optionalAuth,uploads}) {
   }));
   router.get('/tracks/:id/detail',optionalAuth,action(async(req,res)=>res.json(await trackView(await granted(req.params.id,req.auth?.sub),req.auth?.sub))));
   router.patch('/tracks/:id',auth,action(async(req,res)=>{
-    const track=await owned(req.params.id,req.auth.sub);const wasPublic=track.visibility==='public';
+    const track=await owned(req.params.id,req.auth.sub);const wasPublic=track.visibility==='public';const wasAllFriends=track.visibility==='friends'&&!track.sharedWith.length;
     if(req.body.title!==undefined) track.title=text(req.body.title);
     if(req.body.style!==undefined) track.style=text(req.body.style,60);
     if(req.body.coverImageUrl!==undefined) track.coverImageUrl=imageUrl(req.body.coverImageUrl);
@@ -88,7 +88,9 @@ export function socialRoutes({auth,optionalAuth,uploads}) {
     if(track.visibility==='private')track.sharedWith=[];
     await track.save();
     for(const target of track.sharedWith)await notice(target,req.auth.sub,'share',track.id);
-    if(track.visibility==='public'&&!wasPublic){const relations=await Friendship.find({status:'accepted',$or:[{sender:req.auth.sub},{recipient:req.auth.sub}]});for(const relation of relations){const target=String(relation.sender)===req.auth.sub?relation.recipient:relation.sender;if(await friends(req.auth.sub,target))await notice(target,req.auth.sub,'publication',track.id);}}
+    // Une première ouverture publique, ou à tous les amis, notifie les amis actifs.
+    const openToFriends=track.visibility==='public'||(track.visibility==='friends'&&!track.sharedWith.length);
+    if(openToFriends&&!wasPublic&&!wasAllFriends){const relations=await Friendship.find({status:'accepted',$or:[{sender:req.auth.sub},{recipient:req.auth.sub}]});for(const relation of relations){const target=String(relation.sender)===req.auth.sub?relation.recipient:relation.sender;if(await friends(req.auth.sub,target))await notice(target,req.auth.sub,'publication',track.id);}}
     res.json(await trackView(track,req.auth.sub));
   }));
   router.post('/tracks/:id/reactions',auth,action(async(req,res)=>{
@@ -140,7 +142,7 @@ export function socialRoutes({auth,optionalAuth,uploads}) {
   router.get('/activity',auth,action(async(req,res)=>{
     const relations=await Friendship.find({status:'accepted',$or:[{sender:req.auth.sub},{recipient:req.auth.sub}]});
     const owners=relations.map(item=>String(item.sender)===req.auth.sub?item.recipient:item.sender);
-    const tracks=await Track.find({ownerId:{$in:owners},$or:[{visibility:'public'},{sharedWith:req.auth.sub}]}).sort({createdAt:-1}).limit(50);
+    const tracks=await Track.find({ownerId:{$in:owners},$or:[{visibility:'public'},{visibility:'friends',sharedWith:{$size:0}},{sharedWith:req.auth.sub}]}).sort({createdAt:-1}).limit(50);
     const result=[];for(const track of tracks)if(await canRead(track,req.auth.sub))result.push(await trackView(track,req.auth.sub));
     const collections=await Collection.find({ownerId:{$in:owners},visibility:'public',kind:'album'}).sort({createdAt:-1}).limit(20);const albums=[];
     for(const album of collections){if(await blocked(album.ownerId,req.auth.sub))continue;const visible=[];for(const trackId of album.trackIds){const item=await Track.findById(trackId);if(await canRead(item,req.auth.sub))visible.push(await trackView(item,req.auth.sub));}if(visible.length)albums.push({id:album.id,name:album.name,tracks:visible});}

@@ -74,4 +74,13 @@ describe('TrackService', () => {
     request.flush(new Blob());
   });
 
+  it('résout une boucle de démonstration sans appel HTTP et une piste API via /detail', () => {
+    let demoTitle = '';
+    service.resolve('demo-house').subscribe(track => demoTitle = track.title);
+    expect(demoTitle).toContain('House');
+    service.resolve('6b0c710a1055bf311f01ce69').subscribe();
+    const request = http.expectOne('/api/tracks/6b0c710a1055bf311f01ce69/detail');
+    expect(request.request.method).toBe('GET');
+    request.flush({ id: '6b0c710a1055bf311f01ce69', title: 'Partagée', originalName: '', mimeType: 'audio/wav', size: 1, createdAt: '' });
+  });
 });

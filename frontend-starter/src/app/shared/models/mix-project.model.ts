@@ -7,5 +7,6 @@ export interface MixProject {
   tags: string[];
   coverImageUrl: string;
   updatedAt: string;
+  versions?: Array<{ number: number; savedAt?: string }>;
   settings?: { effects?: unknown };
 }

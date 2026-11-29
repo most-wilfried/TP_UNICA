@@ -20,3 +20,5 @@ button:not(:disabled){background:color-mix(in srgb,var(--music-color) calc(var(-
 .backdrop{position:fixed;height:100vh}
 
 .milkdrop-background { filter: brightness(.65); }
+
+.remix-banner { padding: .6rem .9rem; border-radius: 10px; border: 1px solid var(--accent, #A99BEF); background: color-mix(in srgb, #A99BEF 15%, transparent); }

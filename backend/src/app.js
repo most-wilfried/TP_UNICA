@@ -409,35 +409,8 @@ export function createApp() {
     },
   );
 
-  /** Envoie le contenu binaire d'une piste après vérification de sa propriété. */
-  app.get("/api/tracks/:id/audio", auth, async (req, res, next) => {
-    try {
-      const track = await Track.findOne({
-        _id: req.params.id,
-        ownerId: req.auth.sub,
-      }).select("+storedName");
-
-      if (!track) {
-        console.warn(`[tracks] Audio introuvable ou interdit : ${req.params.id}`);
-        return res.status(404).json({ message: "Piste inconnue" });
-      }
-
-      const audioPath = path.join(UPLOADS, track.storedName);
-      res.type(track.mimeType);
-      // Ce callback permet de loguer le succès ou l'erreur du transfert.
-      res.sendFile(audioPath, (error) => {
-        if (error) {
-          console.error(`[tracks] Erreur d'envoi audio ${track.id}`, error);
-          if (!res.headersSent) next(error);
-          return;
-        }
-        console.log(`[tracks] Audio envoyé : ${track.id}`);
-      });
-    } catch (error) {
-      console.error("[tracks] Erreur de préparation du flux audio", error);
-      next(error);
-    }
-  });
+  // La lecture des médias (GET /api/tracks/:id/audio) est servie par le routeur
+  // social, monté plus haut, qui applique les règles d'accès de canRead.
 
   /** Supprime la métadonnée et le fichier physique correspondant. */
   app.delete("/api/tracks/:id", auth, async (req, res, next) => {

@@ -5,7 +5,7 @@ import { DemoTrackService } from '../../shared/services/demo-track.service';
 import { DemoLibraryComponent } from '../demo-library/demo-library';
 import type { Visualizer } from 'butterchurn';
 import { Component, computed, ElementRef, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { MixCaptureComponent } from '../mix-capture/mix-capture';
 import { DjDeckComponent } from '../dj-deck/dj-deck';
@@ -17,6 +17,10 @@ import { Track } from '../../shared/models/track.model';
 @Component({ imports: [MixAccountComponent, DemoLibraryComponent, DjDeckComponent, MixCaptureComponent, RouterLink], providers: [DjAudioService], templateUrl: './studio-page.html', styleUrl: './studio-page.css' })
 export class StudioPageComponent implements OnInit, OnDestroy {
   readonly selectedTracks = signal<Record<'A' | 'B', Track | null>>({ A: null, B: null });
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  /** Piste source d'un remix lancé depuis Explorer (affichée et chargée sur A). */
+  readonly remixSource = signal<{ id: string; title: string } | null>(null);
+  readonly remixSourceLoaded = computed(() => { const source = this.remixSource(); const tracks = this.selectedTracks(); return !!source && (tracks.A?.id === source.id || tracks.B?.id === source.id); });
   private readonly demos = inject(DemoTrackService);
   private restoreSettings: Partial<Record<'A' | 'B', DjDeckState>> = {};
   readonly engine = inject(DjAudioService);
@@ -48,13 +52,24 @@ export class StudioPageComponent implements OnInit, OnDestroy {
   private disposed = false;
   private readonly subscriptions = new Subscription();
   private readonly requests: Partial<Record<'A' | 'B', Subscription>> = {};
+  private routeRequest?: Subscription;
   private readonly revisions = { A: 0, B: 0 };
   ngOnInit(): void {
     this.load();
+    const requested = this.route?.snapshot.paramMap.get('id');
+    let saved: Track | null = null;
     try {
-      const saved = sessionStorage.getItem('gpc_selected_track');
-      if (saved) this.assign(JSON.parse(saved) as Track, 'A');
+      const value: unknown = JSON.parse(sessionStorage.getItem('gpc_selected_track') ?? 'null');
+      if (value && typeof value === 'object' && 'id' in value && typeof value.id === 'string' && 'title' in value && typeof value.title === 'string') saved = value as Track;
     } catch (error) { console.error('[DJ] Sélection précédente invalide', error); }
+    const remixId = sessionStorage.getItem('most_vibe_remix_source');
+    sessionStorage.removeItem('most_vibe_remix_source');
+    if (saved && (!requested || saved.id === requested)) this.assign(saved, 'A');
+    else if (requested) this.routeRequest = this.service.resolve(requested).subscribe({
+      next: track => { if (remixId === track.id) this.remixSource.set({ id: track.id, title: track.title }); this.assign(track, 'A'); },
+      error: error => { console.error('[DJ] Piste demandée inaccessible', error); this.error.set('Piste introuvable ou inaccessible.'); },
+    });
+    if (remixId && saved?.id === remixId) this.remixSource.set({ id: saved.id, title: saved.title });
     this.frame = requestAnimationFrame(() => this.draw());
   }
   load(page = this.page()): void {
@@ -259,5 +274,5 @@ export class StudioPageComponent implements OnInit, OnDestroy {
     }
     this.frame = requestAnimationFrame(() => this.draw());
   }
-  ngOnDestroy(): void { this.disposed = true; cancelAnimationFrame(this.frame); this.subscriptions.unsubscribe(); this.requests.A?.unsubscribe(); this.requests.B?.unsubscribe(); const audio = this.engine.visualizerAudio(); if (audio) this.butterchurn?.disconnectAudio(audio.output); this.engine.destroy(); }
+  ngOnDestroy(): void { this.disposed = true; this.routeRequest?.unsubscribe(); cancelAnimationFrame(this.frame); this.subscriptions.unsubscribe(); this.requests.A?.unsubscribe(); this.requests.B?.unsubscribe(); const audio = this.engine.visualizerAudio(); if (audio) this.butterchurn?.disconnectAudio(audio.output); this.engine.destroy(); }
 }

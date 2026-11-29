@@ -4,7 +4,7 @@ import { CommunityService } from '../../shared/services/community.service';
 import { DemoLibraryComponent } from '../demo-library/demo-library';
 import type { Visualizer } from 'butterchurn';
 import { Component, computed, ElementRef, inject, input, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpEventType } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -28,6 +28,7 @@ export class TracksPageComponent implements OnInit, OnDestroy {
   private readonly community = inject(CommunityService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private butterchurn?: Visualizer;
   private butterchurnLoading?: Promise<void>;
   private presets: Record<string, object> = {};
@@ -132,13 +133,19 @@ export class TracksPageComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     if (this.section() === 'library') return;
-    const saved = sessionStorage.getItem('gpc_selected_track');
-    if (saved) {
-      try {
-        const track: unknown = JSON.parse(saved);
-        if (track && typeof track === 'object' && 'id' in track && typeof track.id === 'string' && 'title' in track && typeof track.title === 'string') this.play(track as Track);
-      } catch (error) { console.error('[Lecteur] Sélection locale invalide', error); }
-    }
+    const requested = this.route?.snapshot.paramMap.get('id');
+    let saved: Track | null = null;
+    try {
+      const track: unknown = JSON.parse(sessionStorage.getItem('gpc_selected_track') ?? 'null');
+      if (track && typeof track === 'object' && 'id' in track && typeof track.id === 'string' && 'title' in track && typeof track.title === 'string') saved = track as Track;
+    } catch (error) { console.error('[Lecteur] Sélection locale invalide', error); }
+    if (saved && (!requested || saved.id === requested)) { this.play(saved); return; }
+    if (!requested) return;
+    // URL ouverte directement ou partagée : la fiche est relue avec les droits du compte.
+    this.service.resolve(requested).subscribe({
+      next: track => { if (!this.destroyed) this.play(track); },
+      error: error => { console.error('[Lecteur] Piste demandée inaccessible', error); this.snackBar.open('Piste introuvable ou inaccessible.', 'Fermer', { duration: 5000 }); },
+    });
   }
 
   openWorkspace(track: Track, section: 'player' | 'studio'): void {

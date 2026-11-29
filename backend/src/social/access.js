@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { Block } from '../models/Block.js';
 import { Friendship } from '../models/Friendship.js';
 import { User } from '../models/User.js';
+import { Reaction } from '../models/Reaction.js';
 
 export const validId = value => typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value) && mongoose.isValidObjectId(value);
 export const pairKey = (a,b) => [String(a),String(b)].sort().join(':');
@@ -21,14 +22,23 @@ export async function canRead(track, userId) {
   if (track.moderated || !await User.exists({_id:track.ownerId,suspended:{$ne:true}})) return false;
   if (userId && await blocked(track.ownerId,userId)) return false;
   if (track.visibility === 'public') return true;
-  return !!userId && (track.sharedWith || []).some(id => String(id) === String(userId)) && await friends(track.ownerId,userId);
+  if (!userId) return false;
+  // `friends` sans destinataire sélectionné : visible par tous les amis actifs.
+  const recipients = track.sharedWith || [];
+  if (track.visibility === 'friends' && !recipients.length) return friends(track.ownerId,userId);
+  return recipients.some(id => String(id) === String(userId)) && await friends(track.ownerId,userId);
 }
 export async function trackView(track, viewer) {
   const owner = await User.findById(track.ownerId).select('name avatarUrl');
   const result = typeof track.toPublic === 'function' ? track.toPublic() : {...track,id:String(track._id),_id:undefined,storedName:undefined};
   // ACL recipients are only visible to the owner.
   if (String(track.ownerId) !== String(viewer)) {delete result.sharedWith;result.originalName='';}
-  return {...result, author:owner?.name || 'Compte supprimé', authorId:String(track.ownerId), credits:track.credits || []};
+  const trackId = track._id ?? track.id;
+  const [likes, liked] = await Promise.all([
+    Reaction.countDocuments({trackId, kind:'like'}),
+    viewer && validId(String(viewer)) ? Reaction.exists({trackId, ownerId:viewer, kind:'like'}) : null,
+  ]);
+  return {...result, author:owner?.name || 'Compte supprimé', authorId:String(track.ownerId), credits:track.credits || [], likes, liked:!!liked};
 }
 export function fail(status,message) { return Object.assign(new Error(message),{status}); }
 export function text(value,max=200) { if (typeof value !== 'string') throw fail(400,'Texte invalide'); return value.trim().slice(0,max); }

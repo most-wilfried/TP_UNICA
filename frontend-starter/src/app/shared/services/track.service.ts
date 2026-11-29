@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpEvent } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { Page } from '../models/page.model';
 import { DemoTrackService } from './demo-track.service';
 import { Track } from '../models/track.model';
@@ -26,6 +26,12 @@ export class TrackService {
       observe: 'events',
       reportProgress: true,
     });
+  }
+
+  /** Retrouve une piste par son ID : boucle de démonstration locale ou fiche API (droits vérifiés côté serveur). */
+  resolve(id: string): Observable<Track> {
+    const demo = this.demos.find(id);
+    return demo ? of(demo) : this.http.get<Track>(`/api/tracks/${encodeURIComponent(id)}/detail`);
   }
 
   audio(id: string): Observable<Blob> {

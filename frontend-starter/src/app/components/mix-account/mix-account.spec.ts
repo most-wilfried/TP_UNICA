@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { describe, expect, it, vi } from 'vitest';
 import { DjAudioService } from '../../shared/services/dj-audio.service';
 import { MixAccountComponent } from './mix-account';
+import { AuthService } from '../../shared/services/auth.service';
 
 describe('Account mix snapshots', () => {
   it('saves settings with the existing projects API and restores a valid snapshot', async () => {
@@ -25,6 +26,27 @@ describe('Account mix snapshots', () => {
     expect(emit).toHaveBeenCalledWith(snapshot);
     component.load({ ...project, settings: { effects: { studioVersion: 1 } } });
     expect(component.error()).toContain('incompatible');
+    http.verify(); fixture.destroy();
+  });
+  it('updates an owned draft with PUT so the server archives the previous version', async () => {
+    await TestBed.configureTestingModule({ imports: [MixAccountComponent], providers: [provideRouter([]),DjAudioService, provideHttpClient(), provideHttpClientTesting()] }).compileComponents();
+    TestBed.inject(AuthService).currentUser.set({ id: 'me', name: 'Moi', email: 'moi@example.test', createdAt: '' });
+    const fixture = TestBed.createComponent(MixAccountComponent);
+    fixture.componentRef.setInput('tracks', { A: null, B: null }); fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    const effects = { studioVersion: 1, decks: { A: { track: null, settings: {} }, B: { track: null, settings: {} } } };
+    component.load({ id: 'p1', ownerId: 'someone-else', name: 'Partagé', settings: { effects }, artist: '', genre: '', tags: [], coverImageUrl: '', updatedAt: '' });
+    expect(component.current()).toBeNull();
+    component.load({ id: 'p1', ownerId: 'me', name: 'Le mien', settings: { effects }, artist: '', genre: '', tags: [], coverImageUrl: '', updatedAt: '' });
+    expect(component.current()?.id).toBe('p1');
+    component.update();
+    const request = http.expectOne('/api/projects/p1');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body.name).toBe('Le mien');
+    expect(request.request.body.settings.effects.studioVersion).toBe(1);
+    request.flush({ id: 'p1', ownerId: 'me', name: 'Le mien', settings: request.request.body.settings, versions: [{ number: 1 }], artist: '', genre: '', tags: [], coverImageUrl: '', updatedAt: '' });
+    expect(component.message()).toContain('version 2');
     http.verify(); fixture.destroy();
   });
 });

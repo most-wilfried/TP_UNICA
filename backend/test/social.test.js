@@ -123,6 +123,20 @@ test('login rejects malformed credentials without an internal error',async()=>{
  for(const body of [{email:{value:'alice@example.test'},password}, {email:'alice@example.test',password:{}}, {email:'alice@example.test',password:''}])assert.equal((await call('/auth/login',null,'POST',body)).response.status,400);
  const session=await call('/auth/login',null,'POST',{email:'alice@example.test',password});assert.equal(session.response.status,200);assert.equal(session.json.user.id,a.user.id);
 });
+test('friends visibility without recipients reaches every active friend only, and likes are counted',async()=>{
+ assert.equal((await call('/tracks/'+trackId,a,'PATCH',{visibility:'friends',sharedWith:[]})).response.status,200);
+ assert.equal((await call('/tracks/'+trackId+'/audio',b)).response.status,200);
+ assert.equal((await call('/tracks/'+trackId+'/audio',c)).response.status,404);
+ assert.equal((await call('/tracks/'+trackId+'/audio')).response.status,404);
+ assert.equal((await call('/discover')).json.items.some(item=>item.id===trackId),false);
+ assert.ok((await call('/activity',b)).json.tracks.some(item=>item.id===trackId));
+ assert.equal((await call('/tracks/'+trackId+'/reactions',b,'POST',{kind:'like'})).response.status,200);
+ const seenByOwner=await call('/tracks/'+trackId+'/detail',a);assert.equal(seenByOwner.json.likes,1);assert.equal(seenByOwner.json.liked,false);
+ assert.equal((await call('/tracks/'+trackId+'/detail',b)).json.liked,true);
+ await call('/tracks/'+trackId+'/reactions',b,'POST',{kind:'like',enabled:false});
+ assert.equal((await call('/tracks/'+trackId+'/detail',a)).json.likes,0);
+ await call('/tracks/'+trackId,a,'PATCH',{visibility:'private'});
+});
 test('multipart signatures reject disguised files and deleted accounts lose token access',async()=>{
  const form=new FormData();form.append('audio',new Blob(['not audio'],{type:'audio/wav'}),'fake.wav');assert.equal((await call('/tracks',a,'POST',form)).response.status,400);
  const deleted=await call('/account',b,'DELETE',{password});assert.equal(deleted.response.status,204);assert.equal((await call('/tracks',b)).response.status,401);

@@ -160,3 +160,26 @@ par le gestionnaire central.
 propriétaire est suspendu. Une relation autorisant un partage exige désormais
 deux comptes existants non suspendus ; une réactivation rétablit l'accès si
 l'amitié et le partage existent toujours.
+
+### Visibilité « tous mes amis » et compteur de « J’aime »
+
+Aucune route n’est ajoutée ni supprimée ; seuls la règle de lecture et le
+contenu des fiches de pistes évoluent.
+
+- `PATCH /api/tracks/:id` (J propriétaire) : `visibility:'friends'` avec
+  `sharedWith:[]` (ou sans destinataire) rend la piste lisible par **tous les amis
+  actifs et non bloqués** du propriétaire. Avec des destinataires, seuls ceux-ci
+  y ont accès, comme auparavant. Le passage à cette visibilité notifie les amis
+  (`publication`). Erreurs inchangées : `400` visibilité invalide, `403`
+  destinataire non ami, `404` non-propriétaire.
+- `GET /api/activity` inclut ces pistes pour chaque ami autorisé ;
+  `GET /api/discover` reste limité aux contenus publics.
+- Les fiches `Track` renvoyées par `/discover`, `/tracks/:id/detail`,
+  `PATCH /tracks/:id`, `/favorites`, `/activity`, `/collections`, `/messages`,
+  `/notifications` et `/admin` ajoutent `likes` (nombre total de « J’aime ») et
+  `liked` (booléen, `true` si le compte connecté a aimé la piste ; `false` en
+  anonyme). Ces champs sont calculés par le serveur et en lecture seule.
+- `GET /api/tracks/:id/audio` n’a qu’une implémentation, celle du routeur social
+  (propriétaire, public, amis ou destinataire autorisé ; `404` sinon). L’ancienne
+  variante réservée au propriétaire, devenue inaccessible, a été retirée de
+  `app.js`.
